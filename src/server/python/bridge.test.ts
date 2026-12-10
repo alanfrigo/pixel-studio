@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -9,7 +10,7 @@ import { createImage, encodePng, fillRect } from "@/lib/media/png";
 import { DomainFailure } from "../errors";
 import { runPython } from "./bridge";
 
-const PYTHON = path.join(process.cwd(), "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 
 const dirs: string[] = [];
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));

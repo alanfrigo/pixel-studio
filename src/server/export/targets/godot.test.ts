@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,8 +9,10 @@ import type { ManifestEntry } from "@/contracts";
 import { validateManifest } from "@/domain/manifest/validate";
 import { emptyCornerMap } from "@/domain/world/map";
 import { buildClareira } from "@/fixtures/clareira";
+import { decodePng } from "@/server/equipment/png";
 import type { TargetInput } from "../target";
 import { godotTarget } from "./godot";
+import { godotAtlasPages } from "./godot-tiles";
 
 function targetInput(workDir: string, includeSide: boolean): TargetInput {
   const { manifest, packageFiles } = buildClareira();
@@ -65,7 +68,7 @@ function targetInput(workDir: string, includeSide: boolean): TargetInput {
   return {
     manifest, sourceFiles: packageFiles.map((f) => ({ ...f, compress: false })),
     selected: new Set([base.revisionId, "potion-v1", clip.revisionId, map.revisionId, ...(includeSide ? [sideMap.revisionId] : [])]),
-    projectName: "Clareira", workDir, python: join(process.cwd(), "python", ".venv", "bin", "python"),
+    projectName: "Clareira", workDir, python: loadConfig().python,
     timeoutMs: 10_000, signal: new AbortController().signal,
   };
 }
@@ -92,6 +95,33 @@ test("builds a Godot project with pivoted representations and native map cells f
   for (const file of files.filter((f) => f.compress)) {
     const text = decoder.decode(file.bytes);
     for (const [, path] of text.matchAll(/res:\/\/([^"]+)/g)) expect(paths.has(`godot/${path}`)).toBe(true);
+  }
+});
+
+test("packs animated tile frames into the coordinates used by the Godot atlas", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "godot-atlas-"));
+  try {
+    const input = targetInput(cwd, true);
+    const entry = input.manifest.entries.find((e) => e.family === "tileset" && e.kind === "sidescroller")!;
+    const source = input.sourceFiles.find((f) => f.path === input.manifest.files.find((f) => f.fileId === entry.payload.atlas.fileId)!.path)!;
+    const [page, ...extra] = await godotAtlasPages(input, "side", entry.payload, source.bytes);
+    expect(extra).toEqual([]);
+    expect(page!.tiles.map(({ coords, columns }) => ({ coords, columns }))).toEqual([{ coords: [0, 0], columns: 2 }]);
+    const atlas = decodePng(page!.bytes!);
+    const original = decodePng(source.bytes);
+    expect([atlas.width, atlas.height]).toEqual([32, 32]);
+    const tile = entry.payload.tiles[0]!;
+    const framePixels = (image: typeof atlas, x: number, y: number) =>
+      Array.from({ length: 16 }, (_, row) => {
+        const start = ((y + row) * image.width + x) * 4;
+        return image.data.slice(start, start + 16 * 4);
+      });
+    for (const [index, frame] of tile.frames.entries()) {
+      expect(framePixels(atlas, index % 2 * 16, Math.floor(index / 2) * 16)).toEqual(framePixels(original, frame.rect[0], frame.rect[1]));
+    }
+    await expect(godotAtlasPages(input, "oversize", { ...entry.payload, cellSize: [4097, 16] }, source.bytes)).rejects.toThrow("exceeds one texture page");
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
   }
 });
 

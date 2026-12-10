@@ -1,7 +1,7 @@
+import { loadConfig } from "@/server/config";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, readdirSync } from "node:fs";
-import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sha256Hex } from "@/domain/manifest/verify-files";
 import { defaultStyle } from "@/domain/style-presets";
 import { createImage, encodePng, setPixel } from "@/lib/media/png";
@@ -14,23 +14,13 @@ import { makeTestStudio, seedIconJob, type TestStudio } from "../testing";
 import { type HandlerContext, makeCheckpoint } from "./context";
 import { generationHandler } from "./handlers/generation";
 
-const hasPython = existsSync(`${process.cwd()}/python/.venv/bin/python`);
+const hasPython = existsSync(loadConfig().python);
 
 let studio: TestStudio;
 afterEach(() => {
-  setWritable(studio.config.paths.blobs, true);
+  vi.restoreAllMocks();
   studio.cleanup();
 });
-
-/** Liga/desliga escrita em toda a árvore de diretórios do armazenamento (disco recusando gravação). */
-function setWritable(dir: string, writable: boolean) {
-  if (!existsSync(dir)) return;
-  if (writable) chmodSync(dir, 0o755);
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) setWritable(path.join(dir, entry.name), writable);
-  }
-  if (!writable) chmodSync(dir, 0o555);
-}
 
 /**
  * Simula a morte do processo num ponto: a chamada nunca retorna, então nada
@@ -191,8 +181,9 @@ describe.skipIf(!hasPython)("geração com provedor simulado", () => {
       expect(candidate?.files.find((f) => f.role === "raw")?.sha256).toBe(sha256Hex(raw));
       const image = candidate!.files.find((f) => f.fileKey === "image")!;
       const rgba = execFileSync(studio.config.python, [
-        "-c", "from PIL import Image; import sys; sys.stdout.buffer.write(Image.open(sys.stdin.buffer).convert('RGBA').tobytes())",
-      ], { input: await studio.blobs.read(image.sha256) });
+        "-c", "from PIL import Image; import sys; sys.stdout.buffer.write(Image.open(sys.argv[1]).convert('RGBA').tobytes())",
+        studio.blobs.pathFor(image.sha256),
+      ]);
       expect(rgba).toEqual(Buffer.from(expectedPixels));
       expect(candidate?.technicalReport).toMatchObject({
         fittedToLogical: { palette: { policy, visiblePixels: 3, offPalettePixels: 2, changedPixels } },
@@ -310,7 +301,7 @@ describe.skipIf(!hasPython)("geração com provedor simulado", () => {
     const plan2 = { ...plan, prompt: { ...plan.prompt, compiled: "Ícone de inventário: poção azul" } };
     const { canonicalDigest } = await import("@/domain/canonical-json");
     const job2 = enqueue({ ...request, plan: plan2, planDigest: canonicalDigest(plan2) }, project.id, "v2");
-    setWritable(studio.config.paths.blobs, false); // disco recusa escrita
+    const disk = vi.spyOn(studio.blobs, "ensureSpace").mockRejectedValue(new DomainFailure("storage_failed", "Disk write failed"));
     await studio.runner().runOnce();
 
     const failed = studio.queue.get(job2.id)!;
@@ -319,7 +310,7 @@ describe.skipIf(!hasPython)("geração com provedor simulado", () => {
     expect(getAsset(studio.db, project.id, asset.id).approvedRevisionId).toBe(v1!.id);
     expect(listRevisions(studio.db, project.id, asset.id)).toHaveLength(1);
 
-    setWritable(studio.config.paths.blobs, true);
+    disk.mockRestore();
     studio.clock.advance(1_000);
     await studio.runner().runOnce();
     expect(studio.queue.get(job2.id)?.state).toBe("succeeded");

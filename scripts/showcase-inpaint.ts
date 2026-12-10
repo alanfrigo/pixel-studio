@@ -31,7 +31,7 @@ const CONFIRMED = process.argv.includes("--yes");
 const MODEL = arg("model", "openai/gpt-image-2.6-flare");
 const BASE = "https://openrouter.ai/api/v1";
 const ESTIMATE = 0.1;
-const PYTHON = path.join(REPO_ROOT, "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const log = (m: string) => console.log(`[vitrine-inpaint] ${m}`);
 
 const found = await new OpenRouterAdapter({ id: "d", baseUrl: BASE, secretRef: null, model: MODEL }, {}).discover(AbortSignal.timeout(30_000));

@@ -4,7 +4,7 @@ import path from "node:path";
 import { canonicalDigest } from "@/domain/canonical-json";
 import type { GenerationPlan } from "@/contracts";
 import { createAsset, createProject, getProject } from "./catalog/catalog";
-import { loadConfig, REPO_ROOT, resolvePaths, type StudioConfig } from "./config";
+import { loadConfig, resolvePaths, type StudioConfig } from "./config";
 import { migrate } from "./db/migrate";
 import type { WorkerDeps } from "./jobs/context";
 import { JobRunner } from "./jobs/runner";
@@ -31,7 +31,7 @@ export function makeTestStudio(opts: { delayMs?: number; idempotent?: boolean; c
   const config: StudioConfig = {
     ...base,
     paths: resolvePaths(dir),
-    python: path.join(REPO_ROOT, "python", ".venv", "bin", "python"),
+    python: loadConfig().python,
     simulatedProvider: true,
     ...opts.config,
   };

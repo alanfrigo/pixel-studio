@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -21,7 +22,7 @@ import { makeTestStudio, type TestStudio } from "../testing";
 import { buildAnimateSkeletonPlan, buildAnimateTextPlan, buildRotateViewsPlan } from "./plans";
 import { composeBaseViews, retimeClipRevision, runAnimation, saveMotion } from "./service";
 
-const PYTHON = path.join(process.cwd(), "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const READER = path.join(process.cwd(), "consumers", "portable_reader", "read_portable.py");
 
 let studio: TestStudio;
@@ -234,7 +235,7 @@ describe.skipIf(!existsSync(PYTHON))("animação (cartão S1)", () => {
     tmpDirs.push(dir);
     writeFileSync(path.join(dir, "s.png"), await studio.blobs.read(sFile.sha256));
     writeFileSync(path.join(dir, "w.png"), await studio.blobs.read(withW.files.find((f) => f.fileKey === "view-w")!.sha256));
-    const same = execFileSync(PYTHON, ["-I", "-c", `from PIL import Image, ImageOps\ns=Image.open('${dir}/s.png').convert('RGBA'); w=Image.open('${dir}/w.png').convert('RGBA')\nprint(ImageOps.mirror(s).tobytes()==w.tobytes())`], { encoding: "utf8" }).trim();
+    const same = execFileSync(PYTHON, ["-I", "-c", `from PIL import Image, ImageOps\ns=Image.open(${JSON.stringify(path.join(dir, "s.png"))}).convert('RGBA'); w=Image.open(${JSON.stringify(path.join(dir, "w.png"))}).convert('RGBA')\nprint(ImageOps.mirror(s).tobytes()==w.tobytes())`], { encoding: "utf8" }).trim();
     expect(same).toBe("False");
 
     // Escolha por vista: compor e aprovar; a vista S continua com o mesmo blob.

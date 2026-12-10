@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -16,7 +17,7 @@ import { ingestUpload } from "../services";
 import { makeTestStudio, type TestStudio } from "../testing";
 import { assetsWithTag, assetTags, duplicateAsset, listTags, mirrorExplicit, removeParts, resizeCanvas, setAssetTags, ungroupDirections } from "./library";
 
-const PYTHON = path.join(process.cwd(), "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const READER = path.join(process.cwd(), "consumers", "portable_reader", "read_portable.py");
 
 let studio: TestStudio;
@@ -231,7 +232,7 @@ describe.skipIf(!existsSync(PYTHON))("biblioteca (cartão S3)", { timeout: 30_00
     const { summary, dir } = consumer(await exportZip(project.id, [grown.revision.id]));
     const entry = summary.entries.find((e) => e.revisionId === grown.revision.id) as { logicalSize: number[]; pivot: number[]; frames: { file: string }[] };
     expect(entry).toMatchObject({ logicalSize: [80, 68], pivot: gp.pivot });
-    const bbox = spawnSync(PYTHON, ["-I", "-c", `from PIL import Image\nprint(list(Image.open('${path.join(dir, entry.frames[0]!.file)}').getchannel('A').getbbox()))`], { encoding: "utf8" }).stdout.trim();
+    const bbox = spawnSync(PYTHON, ["-I", "-c", `from PIL import Image\nprint(list(Image.open(${JSON.stringify(path.join(dir, entry.frames[0]!.file))}).getchannel('A').getbbox()))`], { encoding: "utf8" }).stdout.trim();
     const [x0, y0] = JSON.parse(bbox) as number[];
     expect(x0).toBeGreaterThanOrEqual(8);
     expect(y0).toBeGreaterThanOrEqual(4);

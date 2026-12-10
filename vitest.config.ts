@@ -7,6 +7,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Integration tests can start several Python processes in a single case.
+    testTimeout: process.platform === "win32" ? 15_000 : 5_000,
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
     coverage: {
       provider: "v8",

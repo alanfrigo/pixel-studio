@@ -46,7 +46,7 @@ const CONFIRMED = process.argv.includes("--yes");
 const BASE = "https://openrouter.ai/api/v1";
 /** Teto por imagem quando o catálogo cobra por token (conservador, como em scenes-real). */
 const TOKEN_ESTIMATE: Record<string, number> = { "openai/gpt-image-1-mini": 0.05 };
-const PYTHON = path.join(REPO_ROOT, "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const READER = path.join(REPO_ROOT, "consumers", "portable_reader", "read_portable.py");
 const outDir = path.join(REPO_ROOT, "reports", "dialogo", new Date().toLocaleDateString("sv-SE"));
 const log = (m: string) => console.log(`[dialogo] ${m}`);

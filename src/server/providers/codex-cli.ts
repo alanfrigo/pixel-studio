@@ -1,5 +1,5 @@
 import { type LocalizedText, tx } from "@/i18n/locales";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -35,7 +35,7 @@ export const CodexCliConfig = z.strictObject({
   /** Executável (nome no PATH ou caminho absoluto); nunca passa por shell. */
   command: z
     .string()
-    .regex(/^[\w./@+-]+$/, "Use o nome ou o caminho do executável, sem espaços nem argumentos")
+    .refine((command) => /^[\w./@+-]+$/.test(command) || (path.isAbsolute(command) && !/[\u0000-\u001f]/.test(command)), "Use o nome ou o caminho absoluto do executável")
     .default("codex"),
   /** Esforço do turno que conduz a ferramenta de imagem; o padrão do usuário pode ser alto e lento. */
   reasoningEffort: z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]).default("low"),
@@ -79,22 +79,42 @@ const STDERR_TAIL = 64 * 1024;
 /** Spawn sem shell, stdin fechado (senão o `codex exec` espera entrada) e grupo de processos próprio para encerrar a árvore inteira. */
 export const spawnCodex: CodexSpawner = (command, args, { cwd, signal, timeoutMs, env }) =>
   new Promise((resolve) => {
+    signal.throwIfAborted();
     let stdout = "";
     let stderr = "";
     let timedOut = false;
     let settled = false;
-    const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true });
+    const windows = process.platform === "win32";
+    const executable = windows ? findExecutable(command, windowsPath(env)) : command;
+    if (!executable) {
+      resolve({ status: null, stdout, stderr: "", timedOut, missing: true });
+      return;
+    }
+    const nodeEntry = windows && /\.[cm]?js$/i.test(executable);
+    const child = spawn(nodeEntry ? process.execPath : executable, nodeEntry ? [executable, ...args] : args, { cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: !windows, windowsHide: true });
     const kill = () => {
       if (child.exitCode !== null || child.signalCode !== null) return;
+      if (windows) {
+        // The npm launcher runs Codex in its own child process.
+        if (child.pid && process.env.SystemRoot) {
+          const taskkill = path.join(process.env.SystemRoot, "System32", "taskkill.exe");
+          execFile(taskkill, ["/F", "/T", "/PID", String(child.pid)], { windowsHide: true, timeout: 5_000 }, (error) => {
+            if (error) child.kill("SIGTERM");
+          });
+        } else {
+          child.kill("SIGTERM");
+        }
+        return;
+      }
       try {
-        if (child.pid && process.platform !== "win32") process.kill(-child.pid, "SIGTERM");
+        if (child.pid) process.kill(-child.pid, "SIGTERM");
         else child.kill("SIGTERM");
       } catch {
         child.kill("SIGTERM");
       }
       setTimeout(() => {
         try {
-          if (child.pid && process.platform !== "win32") process.kill(-child.pid, "SIGKILL");
+          if (child.pid) process.kill(-child.pid, "SIGKILL");
           else child.kill("SIGKILL");
         } catch {
           /* já encerrado */
@@ -127,7 +147,7 @@ export const spawnCodex: CodexSpawner = (command, args, { cwd, signal, timeoutMs
 /** Só o necessário para o Codex achar o login, a rede e o PATH; segredos do Studio (ex.: OPENROUTER_API_KEY) não vão para o agente. */
 export function codexEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const keep = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_[A-Z]+|TZ|TMPDIR|TEMP|TMP|XDG_[A-Z_]+|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|HTTPS?_PROXY|NO_PROXY|https?_proxy|no_proxy|ALL_PROXY|CODEX_[A-Z0-9_]+|SYSTEMROOT|APPDATA|LOCALAPPDATA|USERPROFILE)$/;
-  return Object.fromEntries(Object.entries(source).filter(([k, v]) => keep.test(k) && v !== undefined)) as NodeJS.ProcessEnv;
+  return Object.fromEntries(Object.entries(source).filter(([k, v]) => keep.test(process.platform === "win32" ? k.toUpperCase() : k) && v !== undefined)) as NodeJS.ProcessEnv;
 }
 
 export function codexHome(env: NodeJS.ProcessEnv = process.env): string {
@@ -289,6 +309,10 @@ function extensionFor(mime: string): string {
 }
 
 /** Procura o executável sem shell: caminho explícito ou entradas do PATH. */
+function windowsPath(env: NodeJS.ProcessEnv): string {
+  return Object.entries(env).find(([key]) => key.toUpperCase() === "PATH")?.[1] ?? "";
+}
+
 export function findExecutable(command: string, envPath = process.env.PATH ?? ""): string | null {
   const executable = (file: string) => {
     try {
@@ -298,12 +322,20 @@ export function findExecutable(command: string, envPath = process.env.PATH ?? ""
       return false;
     }
   };
-  if (command.includes("/") || command.includes("\\")) return executable(command) ? command : null;
-  const suffixes = process.platform === "win32" ? ["", ".cmd", ".exe"] : [""];
+  const windows = process.platform === "win32";
+  const resolveCandidate = (file: string) => {
+    if (!executable(file)) return null;
+    if (!windows || /\.(exe|[cm]?js)$/i.test(file)) return path.resolve(file);
+    if (path.basename(file).toLowerCase() !== "codex.cmd") return null;
+    const entry = path.join(path.dirname(file), "node_modules", "@openai", "codex", "bin", "codex.js");
+    return executable(entry) ? path.resolve(entry) : null;
+  };
+  if (path.isAbsolute(command) || command.includes("/") || command.includes("\\")) return resolveCandidate(command);
+  const suffixes = windows ? [".exe", ".cmd", ""] : [""];
   for (const dir of envPath.split(path.delimiter).filter(Boolean)) {
     for (const suffix of suffixes) {
-      const file = path.join(dir, command + suffix);
-      if (executable(file)) return file;
+      const file = resolveCandidate(path.join(dir, command + suffix));
+      if (file) return file;
     }
   }
   return null;

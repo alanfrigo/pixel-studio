@@ -1,3 +1,4 @@
+import { loadConfig, REPO_ROOT } from "@/server/config";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -19,11 +20,36 @@ const tmp = () => {
 };
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-const PYTHON = path.join(process.cwd(), "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const fixture = buildClareira();
 const fixtureFile = (p: string) => fixture.packageFiles.find((f) => f.path === p)!.bytes;
 
+it("defaults to the host virtual environment and honors a custom Python interpreter", () => {
+  const relativePython = process.platform === "win32" ? "Scripts/python.exe" : "bin/python";
+  expect(loadConfig({ NODE_ENV: "test" }).python).toBe(path.join(REPO_ROOT, "python", ".venv", relativePython));
+  expect(loadConfig({ NODE_ENV: "test", PIXEL_STUDIO_PYTHON: "custom-python" }).python).toBe("custom-python");
+});
+
 describe("migrações", () => {
+  it("opens catalogs created with Windows migration line endings", () => {
+    const dir = tmp();
+    const sql = "CREATE TABLE example (id INTEGER) STRICT;\r\n";
+    const file = path.join(dir, "0001_example.sql");
+    writeFileSync(file, sql);
+    const migration = loadMigrations(dir)[0]!;
+    const legacy = { ...migration, sql, checksum: createHash("sha256").update(sql).digest("hex") };
+    const db = new Db(path.join(dir, "example.sqlite"));
+    try {
+      migrate(db, [legacy]);
+      expect(migration.checksum).not.toBe(legacy.checksum);
+      expect(migrate(db, [migration])).toEqual([]);
+      writeFileSync(file, sql.replace("INTEGER", "TEXT"));
+      expect(() => migrationStatus(db, loadMigrations(dir))).toThrow(/alterada depois de aplicada/);
+    } finally {
+      db.close();
+    }
+  });
+
   it("aplicam uma única vez e o banco confere a versão", () => {
     const db = new Db(path.join(tmp(), "a.sqlite"));
     expect(() => assertMigrated(db)).toThrow(/db:migrate/);
@@ -46,7 +72,7 @@ describe("migrações", () => {
     db.close();
   });
 
-  it("revisão só de comentário: SQL executável idêntico, checksum anterior aceito e atualizado", () => {
+  it.each(COMMENT_ONLY_REVISIONS[4]!)("aceita o checksum histórico %s de uma revisão só de comentário", (checksum) => {
     const migrations = loadMigrations();
     const m4 = migrations[3]!;
     // Hash do SQL sem comentários da versão aplicada em bancos existentes (antes da edição do comentário).
@@ -54,7 +80,7 @@ describe("migrações", () => {
     expect(COMMENT_ONLY_REVISIONS[4]).not.toContain(m4.checksum);
     const db = new Db(path.join(tmp(), "a.sqlite"));
     migrate(db);
-    db.run("UPDATE schema_migrations SET checksum = :old WHERE version = 4", { old: COMMENT_ONLY_REVISIONS[4]![0]! });
+    db.run("UPDATE schema_migrations SET checksum = :old WHERE version = 4", { old: checksum });
     expect(() => assertMigrated(db)).not.toThrow();
     expect(migrate(db)).toEqual([]);
     expect(db.get<{ checksum: string }>("SELECT checksum FROM schema_migrations WHERE version = 4")!.checksum).toBe(m4.checksum);

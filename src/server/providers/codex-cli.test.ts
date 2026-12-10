@@ -1,7 +1,8 @@
+import { loadConfig } from "@/server/config";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { pick } from "@/i18n/locales";
 import { createImage, encodePng, fillRect } from "@/lib/media/png";
@@ -79,7 +80,7 @@ function setEnv(values: Record<string, string | undefined>) {
 
 beforeAll(() => {
   root = mkdtempSync(path.join(os.tmpdir(), "codex-cli-test-"));
-  fake = path.join(root, "bin", "codex");
+  fake = path.join(root, "fake cli", "codex.cjs");
   mkdirSync(path.dirname(fake), { recursive: true });
   writeFileSync(fake, FAKE_CODEX);
   chmodSync(fake, 0o755);
@@ -251,12 +252,55 @@ describe("adaptador Codex CLI", () => {
     expect(await adapter.check(signal())).toMatchObject({ ok: false, message: { "pt-BR": expect.stringMatching(/sem login/) } });
     expect(await new CodexCliAdapter(profile(), { command: path.join(root, "nao-existe") }).check(signal())).toMatchObject({ ok: false, message: { "pt-BR": expect.stringMatching(/não encontrado/) } });
     expect(calls()).toHaveLength(0); // nenhuma checagem iniciou turno
-    expect(findExecutable("codex", path.dirname(fake))).toBe(fake);
+    expect(findExecutable(path.basename(fake), path.dirname(fake))).toBe(fake);
     expect(() => CodexCliAdapter.assertInstalled({ command: "nao-existe-codex" }, "codex", path.dirname(fake))).toThrow(/Codex CLI não encontrado/);
+  });
+
+  it.skipIf(process.platform !== "win32")("runs the npm Codex entry point without executing its batch shim", async () => {
+    const bin = path.dirname(fake);
+    const entry = path.join(bin, "node_modules", "@openai", "codex", "bin", "codex.js");
+    mkdirSync(path.dirname(entry), { recursive: true });
+    writeFileSync(entry, "console.log(JSON.stringify(process.argv.slice(2)))");
+    writeFileSync(path.join(bin, "codex.cmd"), "@exit /b 99\r\n");
+    const instruction = 'Keep & | %PATH% and "quoted text" literal';
+    const run = await spawnCodex("codex", ["exec", instruction], {
+      cwd: root,
+      signal: signal(),
+      timeoutMs: 5_000,
+      env: codexEnv({ NODE_ENV: "test", Path: bin, SystemRoot: process.env.SystemRoot }),
+    });
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout)).toEqual(["exec", instruction]);
+  });
+
+  it.skipIf(process.platform !== "win32")("terminates a child of the Windows Codex launcher when cancelled", async () => {
+    const entry = path.join(root, "tree.cjs");
+    const pidFile = path.join(root, "child-pid");
+    writeFileSync(entry, `
+const { spawn } = require("node:child_process");
+const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 10000)"], { stdio: "ignore" });
+require("node:fs").writeFileSync(process.argv[2], String(child.pid));
+`);
+    const controller = new AbortController();
+    const pending = spawnCodex(entry, [pidFile], { cwd: root, signal: controller.signal, timeoutMs: 7_000, env: codexEnv() });
+    let pid = 0;
+    try {
+      await vi.waitFor(() => {
+        pid = Number(readFileSync(pidFile, "utf8"));
+        expect(pid).toBeGreaterThan(0);
+        process.kill(pid, 0);
+      });
+    } finally {
+      controller.abort();
+      await pending;
+    }
+    await vi.waitFor(() => {
+      expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
+    });
   });
 });
 
-describe.skipIf(!existsSync(`${process.cwd()}/python/.venv/bin/python`))("cadastro e geração pelo worker com o Codex CLI", () => {
+describe.skipIf(!existsSync(loadConfig().python))("cadastro e geração pelo worker com o Codex CLI", () => {
   let studio: TestStudio;
   afterEach(() => studio?.cleanup());
 

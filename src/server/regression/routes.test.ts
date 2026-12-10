@@ -1,4 +1,4 @@
-import path from "node:path";
+import { loadConfig } from "@/server/config";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as animationRoute from "@/app/api/v1/projects/[projectId]/animation/route";
 import * as retimeRoute from "@/app/api/v1/projects/[projectId]/animation/retime/route";
@@ -32,7 +32,6 @@ import { buildClareira } from "@/fixtures/clareira";
 import { createImage, encodePng, fillRect, getPixel, readPngInfo, type RgbaImage } from "@/lib/media/png";
 import { readZip, writeZip } from "@/lib/zip";
 import type { AssetView, ProjectView, RevisionView, ReviewResult, UploadView } from "../catalog/catalog";
-import { REPO_ROOT } from "../config";
 import { decodePng } from "../equipment/png";
 import type { ExportView } from "../export/exports";
 import { importPortablePackage, type ImportResult } from "../export/import";
@@ -43,7 +42,7 @@ import { makeTestStudio, type TestStudio } from "../testing";
 
 const GLOBAL_KEY = Symbol.for("pixel-studio.web");
 const globals = globalThis as Record<symbol, unknown>;
-const python = process.env.PIXEL_STUDIO_PYTHON ?? path.join(REPO_ROOT, "python", ".venv", "bin", "python");
+const python = loadConfig().python;
 let studio: TestStudio | undefined;
 
 beforeAll(async () => {

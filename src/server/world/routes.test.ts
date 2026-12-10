@@ -1,5 +1,5 @@
+import { loadConfig } from "@/server/config";
 import { existsSync } from "node:fs";
-import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import * as catalogRoute from "@/app/api/v1/projects/[projectId]/world/route";
 import * as copyRoute from "@/app/api/v1/projects/[projectId]/world/maps/[assetId]/copy/route";
@@ -24,7 +24,7 @@ import { torusTexture } from "./simulated-art";
  * Studio de teste no lugar do Studio do processo web.
  */
 
-const PYTHON = path.join(process.cwd(), "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const GLOBAL_KEY = Symbol.for("pixel-studio.web");
 let studio: TestStudio;
 afterEach(() => {

@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -24,7 +25,7 @@ import { runAnimation, runAnimationChecked } from "./service";
 import { buildAnimateObjectPlan, buildCorrectFramePlan, buildCreateStatePlan, buildInterpolatePlan, buildTransferOutfitPlan } from "./temporal-plans";
 import { createObjectFromImage, selectViews, stateMatrix } from "./temporal-service";
 
-const PYTHON = path.join(process.cwd(), "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const READER = path.join(process.cwd(), "consumers", "portable_reader", "read_portable.py");
 
 let studio: TestStudio;
@@ -437,7 +438,7 @@ describe.skipIf(!existsSync(PYTHON))("estados e edição temporal (cartão S3)",
     writeFileSync(path.join(dir, "fixed.png"), await studio.blobs.read(fixed.files.find((f) => f.role === "corrected")!.sha256));
     const check = spawnSync(
       PYTHON,
-      ["-I", "-c", `from PIL import Image\na=Image.open('${dir}/atlas.png').convert('RGBA').crop((128,0,192,64)); f=Image.open('${dir}/fixed.png').convert('RGBA')\nbad=sum(1 for y in range(64) for x in range(64) if not (x>=32 and y<32) and a.getpixel((x,y))!=f.getpixel((x,y)))\nprint(bad)`],
+      ["-I", "-c", `from PIL import Image\na=Image.open(${JSON.stringify(path.join(dir, "atlas.png"))}).convert('RGBA').crop((128,0,192,64)); f=Image.open(${JSON.stringify(path.join(dir, "fixed.png"))}).convert('RGBA')\nbad=sum(1 for y in range(64) for x in range(64) if not (x>=32 and y<32) and a.getpixel((x,y))!=f.getpixel((x,y)))\nprint(bad)`],
       { encoding: "utf8" },
     );
     expect(check.stdout.trim()).toBe("0");
@@ -489,7 +490,7 @@ describe.skipIf(!existsSync(PYTHON))("estados e edição temporal (cartão S3)",
     const dir = mkdtempSync(path.join(os.tmpdir(), "s3-open-"));
     tmpDirs.push(dir);
     writeFileSync(path.join(dir, "open.png"), await studio.blobs.read(open.files.find((f) => f.fileKey === "view-s")!.sha256));
-    const bbox = spawnSync(PYTHON, ["-I", "-c", `from PIL import Image\nprint(list(Image.open('${dir}/open.png').convert('RGBA').getchannel('A').getbbox()))`], { encoding: "utf8" }).stdout.trim();
+    const bbox = spawnSync(PYTHON, ["-I", "-c", `from PIL import Image\nprint(list(Image.open(${JSON.stringify(path.join(dir, "open.png"))}).convert('RGBA').getchannel('A').getbbox()))`], { encoding: "utf8" }).stdout.trim();
     expect(JSON.parse(bbox)).toEqual([7, 6, 25, 30]);
     approve(project.id, open.id);
 

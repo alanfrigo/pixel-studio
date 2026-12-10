@@ -109,12 +109,12 @@ function spawnPython(opts: PythonRunOptions, input: string) {
       kill();
     }, opts.timeoutMs ?? 60_000);
     opts.signal?.addEventListener("abort", kill, { once: true });
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString("utf8");
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      stdout += chunk;
       if (stdout.length > MAX_STDOUT) kill();
     });
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr = (stderr + chunk.toString("utf8")).slice(-64 * 1024);
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      stderr = (stderr + chunk).slice(-64 * 1024);
     });
     child.on("error", (err) => {
       clearTimeout(timer);

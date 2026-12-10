@@ -4,7 +4,7 @@
  * exibindo o endereço local. Ctrl+C encerra os dois.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import path from "node:path";
+import { createRequire } from "node:module";
 import { loadConfig, loadDotEnv, REPO_ROOT } from "@/server/config";
 import { Db } from "@/server/db/connection";
 import { ensureSimulatedProfile } from "@/server/providers/registry";
@@ -30,11 +30,11 @@ if (config.simulatedProvider) {
 const python = await pythonInfo(config.python);
 console.log(python.ok ? `[dev] Python ${python.python} · Pillow ${python.pillow}` : `[dev] AVISO: ${python.error}`);
 
-const bin = (name: string) => path.join(REPO_ROOT, "node_modules", ".bin", name);
+const require = createRequire(import.meta.url);
 const children: ChildProcess[] = [];
 
-function start(label: string, command: string, args: string[]) {
-  const child = spawn(command, args, { cwd: REPO_ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+function start(label: string, args: string[]) {
+  const child = spawn(process.execPath, args, { cwd: REPO_ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
   const prefix = (chunk: Buffer) =>
     chunk
       .toString()
@@ -49,8 +49,8 @@ function start(label: string, command: string, args: string[]) {
   return child;
 }
 
-start("web", bin("next"), ["dev", "--hostname", "127.0.0.1", "--port", PORT]);
-start("worker", bin("tsx"), ["watch", "--clear-screen=false", "src/worker/main.ts"]);
+start("web", [require.resolve("next/dist/bin/next"), "dev", "--hostname", "127.0.0.1", "--port", PORT]);
+start("worker", [require.resolve("tsx/cli"), "watch", "--clear-screen=false", "src/worker/main.ts"]);
 console.log(`[dev] Pixel Studio em http://127.0.0.1:${PORT}`);
 
 const stopAll = () => {

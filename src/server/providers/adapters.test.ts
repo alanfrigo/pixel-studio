@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { existsSync } from "node:fs";
 import type { AddressInfo } from "node:net";
@@ -278,7 +279,7 @@ describe("cadastro de perfis", () => {
   });
 });
 
-describe.skipIf(!existsSync(`${process.cwd()}/python/.venv/bin/python`))("geração com referências ordenadas pelo OpenRouter simulado", () => {
+describe.skipIf(!existsSync(loadConfig().python))("geração com referências ordenadas pelo OpenRouter simulado", () => {
   let studio: TestStudio;
   afterEach(() => studio?.cleanup());
 

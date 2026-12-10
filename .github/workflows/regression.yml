@@ -50,3 +50,32 @@ jobs:
             test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+  regression-windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      VITEST_MAX_WORKERS: "3"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26"
+          cache: npm
+      - uses: astral-sh/setup-uv@v7
+      - run: npm ci
+      - run: npm run python:setup -- --locked --python 3.14 --managed-python
+      - run: npx playwright install --only-shell chromium
+      - run: npm run check
+      - name: Upload Windows regression reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-reports-windows
+          path: |
+            coverage/
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14

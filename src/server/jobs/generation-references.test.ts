@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { existsSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { GenerationPlan } from "@/contracts";
@@ -8,7 +9,7 @@ import { getUpload, insertUpload, markUploadReady, publishRevision, reviewRevisi
 import { buildGenerationPlan, ingestUpload, type PlanInput, submitJob } from "../services";
 import { makeTestStudio, seedIconJob, type TestStudio } from "../testing";
 
-const hasPython = existsSync(`${process.cwd()}/python/.venv/bin/python`);
+const hasPython = existsSync(loadConfig().python);
 const input = {
   operation: "generate_asset",
   providerProfileId: "simulated",

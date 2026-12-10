@@ -42,7 +42,7 @@ const MINI = "openai/gpt-image-1-mini";
 const FLARE = "openai/gpt-image-2.6-flare";
 /** Teto por imagem quando o catálogo cobra por token (conservador). */
 const TOKEN_ESTIMATE: Record<string, number> = { [MINI]: 0.05, [FLARE]: 0.1 };
-const PYTHON = path.join(REPO_ROOT, "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const READER = path.join(REPO_ROOT, "consumers", "portable_reader", "read_portable.py");
 const log = (m: string) => console.log(`[mundo] ${m}`);
 

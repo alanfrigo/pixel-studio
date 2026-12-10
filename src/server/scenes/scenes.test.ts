@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -20,7 +21,7 @@ import { publishTexture } from "../world/textures";
 import { annotateScene, composeScene, cutSceneLayer, overlaySceneCharacter, previewScene, publishSceneLayer, shiftLayerForSeam } from "./scenes";
 import { reviewObject } from "./rooms";
 
-const PYTHON = path.join(process.cwd(), "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const READER = path.join(process.cwd(), "consumers", "portable_reader", "read_portable.py");
 
 let studio: TestStudio;

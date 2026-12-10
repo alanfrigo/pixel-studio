@@ -25,13 +25,16 @@ export interface Migration {
  * atualizado pela próxima `migrate`.
  */
 export const COMMENT_ONLY_REVISIONS: Readonly<Record<number, readonly string[]>> = {
-  4: ["ca07391a122c510716c0eb98eb9fc089e08c87f324df52b36adc71e4a3fc9294"],
+  4: [
+    "ca07391a122c510716c0eb98eb9fc089e08c87f324df52b36adc71e4a3fc9294", // LF
+    "cc71a32861ed0e40fa7f5ecb79686b1f57879d0b349b3e70eb6831d7299bb584", // CRLF
+  ],
 };
 
 /** SQL sem comentários de linha nem linhas vazias: o que de fato executa. */
 export function executableSql(sql: string): string {
   return sql
-    .split("\n")
+    .split(/\r?\n/)
     .map((line) => line.replace(/--.*$/, "").trimEnd())
     .filter((line) => line.trim() !== "")
     .join("\n");
@@ -42,7 +45,7 @@ export function loadMigrations(dir = MIGRATIONS_DIR): Migration[] {
     .filter((f) => /^\d{4}_[a-z0-9_]+\.sql$/.test(f))
     .sort()
     .map((file) => {
-      const sql = readFileSync(/*turbopackIgnore: true*/ path.join(dir, file), "utf8");
+      const sql = readFileSync(/*turbopackIgnore: true*/ path.join(dir, file), "utf8").replaceAll("\r\n", "\n");
       return {
         version: Number(file.slice(0, 4)),
         name: file.slice(5, -4),
@@ -83,7 +86,8 @@ export function migrationStatus(db: Db, migrations = loadMigrations()): Migratio
   for (const a of applied) {
     const m = migrations[a.version - 1];
     if (!m) throw new Error(`Banco tem a migração ${a.version} (${a.name}), desconhecida por este código`);
-    if (m.checksum !== a.checksum && !COMMENT_ONLY_REVISIONS[a.version]?.includes(a.checksum)) {
+    const windowsChecksum = () => createHash("sha256").update(m.sql.replaceAll("\n", "\r\n")).digest("hex");
+    if (m.checksum !== a.checksum && !COMMENT_ONLY_REVISIONS[a.version]?.includes(a.checksum) && windowsChecksum() !== a.checksum) {
       throw new Error(`Migração ${a.version} (${a.name}) foi alterada depois de aplicada`);
     }
   }

@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -25,9 +26,9 @@ import { editOverlay, expandCell, rebindCoverage } from "./overlays";
 import { buildOverlayCoveragePlan } from "./plans";
 import { decodePng, encodePngDeflate } from "./png";
 import { composeCombo, resolveConfig, resolveLoadoutRevision } from "./resolve";
-import { applyReuse, composePreview, runCoverage } from "./service";
+import { applyReuse, composePreview, equipmentOverview, runCoverage } from "./service";
 
-const PYTHON = path.join(process.cwd(), "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const READER = path.join(process.cwd(), "consumers", "portable_reader", "read_portable.py");
 
 // Semeia o guerreiro (Python) em cada teste: mais lento que o padrão de 5 s sob carga.
@@ -401,6 +402,29 @@ describe("geração: plano com matriz e tiras, só lacunas, pose de prova, poses
     expect(proof.summary.cells.filter((c) => c.fate === "later")).toHaveLength(3);
 
     const run = await runCoverage(studio, projectId, { plan: { ...base, item: { slots: ["torso"], stances: ["one_hand_shield"] } }, newItemName: "Gibão simulado" });
+    saveProfile(studio.db, studio.clock, { id: "missing-key", name: "Unavailable", transport: "openrouter_images", model: "test/model", secretRef: "PIXEL_STUDIO_TEST_MISSING_PROVIDER_KEY", config: {} });
+    const overview = equipmentOverview(studio, projectId);
+    expect(overview.demo.seeded).toBe(true);
+    expect(overview.rigs).toContainEqual(expect.objectContaining({
+      revisionId: demo.rigRevisionId,
+      baseParts: expect.arrayContaining(["body", "arm_near"]),
+      base: expect.objectContaining({ views: expect.arrayContaining([expect.objectContaining({ mediaId: expect.any(String) })]) }),
+    }));
+    expect(overview.clips).toContainEqual(expect.objectContaining({
+      revisionId: clip,
+      frames: expect.arrayContaining([expect.objectContaining({ frameId: "contact", durationMs: expect.any(Number) })]),
+    }));
+    expect(overview.overlays).toContainEqual(expect.objectContaining({
+      activeRevisionId: demo.overlays.shortSword,
+      revisions: expect.arrayContaining([expect.objectContaining({ rigidViews: expect.arrayContaining([expect.objectContaining({ mediaId: expect.any(String) })]) })]),
+    }));
+    expect(overview.loadouts).toContainEqual(expect.objectContaining({ activeRevisionId: demo.loadouts.a }));
+    expect(overview.items).toContainEqual(expect.objectContaining({ icon: expect.objectContaining({ mediaId: expect.any(String) }) }));
+    expect(overview.profiles).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "simulated", unavailable: null, routes: expect.objectContaining({ coverage: expect.anything() }) }),
+      expect.objectContaining({ id: "missing-key", unavailable: expect.anything(), routes: { coverage: null, rigid: null } }),
+    ]));
+    expect(overview.jobs).toEqual([expect.objectContaining({ id: run.job.id, state: "queued" })]);
     await drain();
     const job = studio.queue.get(run.job.id)!;
     expect(job.state).toBe("succeeded");

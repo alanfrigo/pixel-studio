@@ -34,7 +34,7 @@ const MAX_IMAGES = Number(arg("max-images", "8"));
 const MODEL = arg("model", "");
 const EFFORT = arg("effort", "low");
 const CONCURRENCY = Number(arg("concurrency", "2"));
-const PYTHON = path.join(REPO_ROOT, "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const log = (m: string) => console.log(`[codex] ${m}`);
 
 type Kind = "icon" | "character" | "prop" | "texture" | "styled" | "inpaint";

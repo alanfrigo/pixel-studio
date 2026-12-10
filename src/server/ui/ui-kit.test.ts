@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -29,7 +30,7 @@ import { rebindScreen, saveScreen, uiCatalog } from "./screens";
  * Provedor simulado e imagens locais; nada pago.
  */
 
-const PYTHON = path.join(process.cwd(), "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const READER = path.join(process.cwd(), "consumers", "portable_reader", "read_portable.py");
 
 let studio: TestStudio;

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import io
 import json
 import struct
 import subprocess
 import sys
 import zlib
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from PIL import Image, ImageSequence
@@ -154,13 +156,26 @@ def test_export_rejects_out_of_bounds_crop(tmp_path):
     assert not (tmp_path / "output-0.gif").read_bytes()
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="exercises a sparse file without allocating 4 GiB")
 def test_aseprite_rejects_file_exceeding_uint32(tmp_path):
     doc = {
         "name": "Oversized", "layerNames": ["Ink"], "blendMode": "normal",
         "playback": "once", "size": [1, 1], "pivot": [0, 0],
         "frames": [{"durationMs": 100, "layers": [{"offset": [0, 0], "layerIndex": 0, "zIndex": 0}]}],
     }
+    if sys.platform != "linux":
+        # Model the reported offset without allocating a multi-gigabyte file.
+        with io.BytesIO() as buffer:
+            stream = Mock(wraps=buffer)
+
+            def append_pixel(_layer):
+                stream.tell.return_value = 0x100000000
+                return Image.new("RGBA", (1, 1), "red")
+
+            with pytest.raises(ValueError, match="32-bit file size limit"):
+                write_aseprite(stream, doc, append_pixel)
+            assert buffer.getvalue()[:6] == b"\0" * 6
+        return
+
     with (tmp_path / "large.aseprite").open("w+b") as fp:
         def append_pixel(_layer):
             # Model the position after preceding cels totaling nearly 4 GiB, without writing that data.

@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { ButtonPayload, PanelPayload } from "@/contracts";
@@ -7,7 +8,7 @@ import { DomainFailure } from "./errors";
 import { ingestUpload, publishFromSource } from "./services";
 import { makeTestStudio, type TestStudio } from "./testing";
 
-const hasPython = existsSync(`${process.cwd()}/python/.venv/bin/python`);
+const hasPython = existsSync(loadConfig().python);
 let studio: TestStudio;
 afterEach(() => studio?.cleanup());
 

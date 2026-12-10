@@ -161,6 +161,26 @@ def test_unexpected_error_keeps_traceback_off_stdout(tmp_path):
     assert message.encode() in proc.stderr
 
 
+def test_configured_resource_limits_and_structured_memory_error(tmp_path):
+    _, response = invoke(tmp_path, {}, bootstrap="""
+import sys
+from types import SimpleNamespace
+from pixel_pipeline import protocol
+
+limits = {}
+sys.modules["resource"] = SimpleNamespace(RLIMIT_AS=1, RLIMIT_CPU=2, setrlimit=limits.__setitem__)
+
+def exhaust_memory(*_):
+    assert limits == {1: (128 * 1024 * 1024,) * 2, 2: (2, 2)}
+    raise MemoryError
+
+protocol.handle = exhaust_memory
+raise SystemExit(protocol.main([]))
+""", env={**os.environ, "PIXEL_PIPELINE_MAX_MEMORY_MB": "128", "PIXEL_PIPELINE_MAX_CPU_SECONDS": "2"})
+    assert response["error"]["code"] == "limit_exceeded"
+    assert response["error"]["message"]["en"] == "Not enough memory within the configured limit"
+
+
 def test_cli_still_processes_images_without_posix_resource_module(tmp_path):
     data = encode(Image.new("RGB", (1, 1), (12, 34, 56)), "PNG")
     (tmp_path / "input.png").write_bytes(data)

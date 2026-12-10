@@ -54,7 +54,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): StudioConfig {
   const dataDir = env.PIXEL_STUDIO_DATA_DIR ?? path.join(REPO_ROOT, "data");
   return {
     paths: resolvePaths(dataDir),
-    python: env.PIXEL_STUDIO_PYTHON ?? path.join(REPO_ROOT, "python", ".venv", "bin", "python"),
+    python: env.PIXEL_STUDIO_PYTHON ?? path.join(REPO_ROOT, "python", ".venv", ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"])),
     minFreeBytes: Number(env.PIXEL_STUDIO_MIN_FREE_BYTES ?? 256 * 1024 * 1024),
     maxUploadBytes: Number(env.PIXEL_STUDIO_MAX_UPLOAD_BYTES ?? 64 * 1024 * 1024),
     simulatedProvider: (env.PIXEL_STUDIO_SIMULATED_PROVIDER ?? (env.NODE_ENV === "production" ? "0" : "1")) === "1",

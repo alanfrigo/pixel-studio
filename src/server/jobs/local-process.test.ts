@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { createImage, encodePng, fillRect } from "@/lib/media/png";
@@ -7,7 +8,7 @@ import { ingestUpload, jobOutput, publishFromSource, submitJob } from "../servic
 import { makeTestStudio, type TestStudio } from "../testing";
 import type { LocalProcessResult } from "./handlers/local-process";
 
-const hasPython = existsSync(`${process.cwd()}/python/.venv/bin/python`);
+const hasPython = existsSync(loadConfig().python);
 
 let studio: TestStudio;
 afterEach(() => studio?.cleanup());

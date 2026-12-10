@@ -41,7 +41,7 @@ def run(zip_path: Path, out: Path) -> subprocess.CompletedProcess:
 def test_reconstructs_frames_with_duration_and_pivot(tmp_path):
     proc = run(make_zip(tmp_path / "p.zip"), tmp_path / "out")
     assert proc.returncode == 0, proc.stderr
-    summary = json.loads((tmp_path / "out" / "summary.json").read_text())
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
     by_id = {e["revisionId"]: e for e in summary["entries"]}
 
     spark = by_id["spark-v1"]
@@ -82,7 +82,7 @@ def test_reconstructs_two_loadouts_sharing_one_clip_without_overwriting(tmp_path
     out = tmp_path / "out"
     proc = run(make_zip(tmp_path / "loadouts.zip", add_unequipped_loadout), out)
     assert proc.returncode == 0, proc.stderr
-    assets = {e["revisionId"]: e for e in json.loads((out / "summary.json").read_text())["entries"]}
+    assets = {e["revisionId"]: e for e in json.loads((out / "summary.json").read_text(encoding="utf-8"))["entries"]}
     base = assets["warrior-attack-osh-s-v1"]["frames"]
     armor = assets["warrior-loadout-osh-v1"]["clips"][0]["frames"]
     unarmored = assets["warrior-unarmored-v1"]["clips"][0]["frames"]
@@ -170,14 +170,14 @@ def add_png(manifest, files, file_id, image):
 
 @pytest.fixture
 def manifest():
-    return json.loads((PACKAGE / "manifest.json").read_text())
+    return json.loads((PACKAGE / "manifest.json").read_text(encoding="utf-8"))
 
 
 def read_entries(tmp_path, manifest, extra=None):
     out = tmp_path / "out"
     proc = run(package_zip(tmp_path / "p.zip", manifest, extra), out)
     assert proc.returncode == 0, proc.stderr
-    report = json.loads((out / "summary.json").read_text())
+    report = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     return out, {e["revisionId"]: e for e in report["entries"]}
 
 
@@ -229,7 +229,12 @@ def test_extraction_refuses_to_write_through_a_link_in_the_destination(tmp_path,
 
     def list_with_destination_link(zf):
         # Simulate a destination path changing after the extraction folder was created.
-        (dest / "assets").symlink_to(outside, target_is_directory=True)
+        if sys.platform == "win32":
+            import _winapi
+
+            _winapi.CreateJunction(str(outside), str(dest / "assets"))
+        else:
+            (dest / "assets").symlink_to(outside, target_is_directory=True)
         return original(zf)
 
     monkeypatch.setattr(zipfile.ZipFile, "infolist", list_with_destination_link)
@@ -296,7 +301,7 @@ def test_preserves_verified_engine_data_without_treating_it_as_media(tmp_path, m
     out, by_id = read_entries(tmp_path, manifest, files)
     assert by_id["grass-water-v1"]["masks"] == list(range(16))
     assert (out / "extracted" / "tiled" / "map.tmj").read_bytes() == data
-    assert json.loads((out / "summary.json").read_text())["files"] == 11
+    assert json.loads((out / "summary.json").read_text(encoding="utf-8"))["files"] == 11
 
 
 TRANSPARENT = (0, 0, 0, 0)

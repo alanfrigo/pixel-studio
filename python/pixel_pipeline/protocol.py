@@ -260,6 +260,6 @@ def main(argv: list[str]) -> int:
     except Exception as exc:  # noqa: BLE001 - fronteira do processo
         traceback.print_exc(file=sys.stderr)
         response = error_response("internal", f"{type(exc).__name__}: {exc}")
-    sys.stdout.write(json.dumps(response, ensure_ascii=False))
-    sys.stdout.flush()
+    sys.stdout.buffer.write(json.dumps(response, ensure_ascii=False).encode("utf-8"))
+    sys.stdout.buffer.flush()
     return 0

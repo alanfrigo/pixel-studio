@@ -35,7 +35,7 @@ const CONFIRMED = process.argv.includes("--yes");
 const BASE = "https://openrouter.ai/api/v1";
 const MODELS = arg("models", "openai/gpt-image-2.6-flare,google/gemini-3.1-flash-image").split(",");
 const TOKEN_ESTIMATE: Record<string, number> = { "openai/gpt-image-2.6-flare": 0.08, "google/gemini-3.1-flash-image": 0.12 };
-const PYTHON = path.join(REPO_ROOT, "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const log = (m: string) => console.log(`[inpainting] ${m}`);
 
 // ---- Fontes e máscaras (determinísticas) ----

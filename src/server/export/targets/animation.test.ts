@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -9,7 +10,7 @@ import type { Manifest, ManifestEntry } from "@/contracts";
 import { createImage, encodePng, setPixel } from "@/lib/media/png";
 import { asepriteTarget, gifTarget } from "./animation";
 
-const PYTHON = path.join(process.cwd(), "python", ".venv", "bin", "python");
+const PYTHON = loadConfig().python;
 const clip: Extract<ManifestEntry, { family: "character"; kind: "clip" }> = {
   assetId: "mage", revisionId: "cast-v1", name: "Mage", family: "character", kind: "clip", dependencies: [],
   payload: {

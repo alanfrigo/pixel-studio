@@ -1,3 +1,4 @@
+import { loadConfig } from "@/server/config";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -14,7 +15,7 @@ import { saveProfile } from "./providers/profiles";
 import { ingestUpload, submitJob } from "./services";
 import { makeTestStudio, type TestStudio } from "./testing";
 
-const PYTHON = `${process.cwd()}/python/.venv/bin/python`;
+const PYTHON = loadConfig().python;
 let studio: TestStudio;
 afterEach(() => studio?.cleanup());
 
